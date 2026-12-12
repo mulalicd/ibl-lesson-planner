@@ -219,3 +219,29 @@ Lessons captured: 24 entries (detailed below), moved here from SPRINT_05_LESSONS
 - Fixed; the live check is an owner-run script that rolls itself back. Its first local run "failed" because the
   "other teacher" picked was the admin (allowed to delete by design) — the check now picks a non-admin.
 - Rule: run `tsc --noUnusedLocals` and ESLint on every file a phase touched before the close, not only `tsc`.
+
+### 2026-11-14 — Gotcha (KRAJ): the project session cannot push to the Commander repository
+- At M-22 step 5 the session's GitHub account (the project owner's) had no push access to IDSS123a/commander.
+  Commander is public, so it was cloned read-only; the approved update was applied there, committed and exported as
+  a patch that applies cleanly to `main` (`commander-update/v1.8.0/`).
+- Rule (Commander improvement candidate for the next KRAJ): at project start, check that the session can push to the
+  Commander repository (or plan a second session for KRAJ), so step 5 does not wait.
+
+### 2026-11-14 — Gotcha (KRAJ): the session's git proxy pushes branches but not tags
+- After the Director gave write access, `main` of IDSS123a/commander was pushed (28eb278 → 895a203), but
+  `git push origin v1.8.0` ended with "remote end hung up" four times; branch pushes worked. Not worked around.
+- The tag is created by the Director in GitHub (Releases → new release → new tag v1.8.0 on main).
+- Rule (Commander improvement candidate): M-22 step 5 names a fallback for the tag — a release created in the
+  GitHub web UI on the pushed commit — when the session cannot push tags.
+
+### 2026-12-12 — Rule violation (post-close): P1 removed anon access without listing every anon consumer
+- The daily Supabase keepalive (GitHub Actions) read a table with the anon key. P1 step B revoked anon access, so it
+  got 401 from 2026-11-07, never reached the database, and Supabase Free paused the project (~2026-12-11). The
+  Director restored it by hand. Fixed: `public.keepalive()` + workflow rewrite (DL-P39).
+- Rule: before revoking a role's access, list EVERY consumer of that role — app code, scheduled jobs, workflows,
+  external integrations — and test each after the change (Commander improvement candidate, E-18/E-19 checklist).
+
+### 2026-12-12 — Gotcha: a scheduled job failed 35 days in a row and nobody saw it
+- GitHub's failure emails for scheduled workflows go to the person who last edited the cron, and are easy to miss.
+- Rule: every scheduled job that keeps production alive must make its failure loud (open an issue / notify), not
+  just turn red in the Actions tab (Commander improvement candidate).
