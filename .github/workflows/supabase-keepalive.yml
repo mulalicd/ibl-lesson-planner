@@ -1,25 +1,55 @@
 name: Supabase keepalive
 
+# Supabase Free pauses a project after 7 days without real database queries.
+# Since P1 (2026-11-06) signed-out visitors may not read any table, so the old table read got 401
+# and never reached the database (failed daily 2026-11-07 → 2026-12-11; project paused).
+# Now: call public.keepalive() — a real query that returns only the clock (owner SQL
+# supabase/owner-scripts/2026-12-12_keepalive/). URL and publishable key are public by design
+# (same values the browser app uses). On failure an issue is opened, so nobody misses it again.
+
 on:
   schedule:
     # Svaki dan u 06:00 UTC (GitHub cron uvijek radi u UTC)
     - cron: "0 6 * * *"
   workflow_dispatch: # omogućava ručno pokretanje iz Actions taba
 
+permissions:
+  contents: read
+  issues: write
+
 jobs:
   ping:
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: https://pfwxbsucgjlnimvxbpyk.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_R3bb3reMeXTkdizB16ae-w_iRqtyOvd
     steps:
-      - name: Query Supabase table
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          SUPABASE_TABLE: ${{ secrets.SUPABASE_TABLE }}
+      - name: Run a real database query (keepalive)
         run: |
-          curl --fail --silent --show-error \
-            --retry 3 --retry-delay 10 \
-            -H "apikey: $SUPABASE_ANON_KEY" \
-            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
-            "$SUPABASE_URL/rest/v1/$SUPABASE_TABLE?select=*&limit=1"
-          echo
-          echo "Supabase ping OK"
+          body=$(curl --fail --silent --show-error \
+            --retry 3 --retry-delay 20 --retry-all-errors \
+            -X POST \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            "$SUPABASE_URL/rest/v1/rpc/keepalive")
+          echo "Database answered: $body"
+          echo "$body" | grep -Eq '^"[0-9]{4}-[0-9]{2}-[0-9]{2}' || { echo "Unexpected answer"; exit 1; }
+          echo "Supabase keepalive OK"
+
+      - name: Open or update an issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Supabase keepalive nije uspio — baza se može pauzirati"
+          msg="Dnevno buđenje baze nije uspjelo ($(date -u +%F)). Detalji: $RUN_URL
+          Ako je projekt pauziran: supabase.com/dashboard → projekt → Restore. Ako se ponavlja, javite ACA-u."
+          num=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
+            --jq "[.[] | select(.pull_request == null and .title == \"$title\")][0].number // empty")
+          if [ -n "$num" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$num/comments" -f body="$msg" >/dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -f body="$msg" >/dev/null
+          fi

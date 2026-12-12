@@ -937,6 +937,24 @@ When a screen changes, its screenshot is renewed with the same script (S6 toolin
 **Rollback:** revert the PR that added it.
 
 
+## DL-P39 — Supabase keepalive calls a database function; failures open an issue (2026-12-12)
+
+**Trigger:** the Director: "Projekat je pao na Supabase jer se Supabase pauzirao" — he restored it by hand.
+
+**Cause:** Supabase Free pauses a project after 7 days without real database queries. The daily GitHub keepalive
+read a table with the anon key; P1 step B (DL-P05/DL-P09, 2026-11-06) rightly revoked anon access, so from
+2026-11-07 every run got 401 before any query ran — 35 failed runs, unnoticed, then the pause.
+
+**Decision:** `public.keepalive()` — a SQL function that returns only `now()` (reads no table), EXECUTE granted to
+anon/authenticated; signed-out visitors still read no data (owner SQL `supabase/owner-scripts/2026-12-12_keepalive/`,
+rehearsed by `supabase/tests/run_keepalive_rehearsal.sh`, 5/5). The workflow calls `POST /rest/v1/rpc/keepalive` with
+the public URL and publishable key written in the file (both are public by design, already in the browser bundle);
+the old `SUPABASE_URL`/`SUPABASE_ANON_KEY`/`SUPABASE_TABLE` secrets are no longer used. On failure the workflow opens
+(or comments on) one GitHub issue, so GitHub emails the owner. No service_role key; free tier only.
+
+**Rollback:** `03_ROLLBACK.sql` and revert the PR (the keepalive then fails again, as before).
+
+
 ## Future work recorded at the P6 close (2026-11-14)
 - Move the five pre-P6 direct Supabase calls in UI files (ChatInterface save, DocxExportButton counter, ChatPage,
   PlanPage, DashboardPage loads) into `src/lib/` repository functions (Commander DONE_CHECKLIST, architecture). Not
